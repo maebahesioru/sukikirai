@@ -38,7 +38,7 @@ export default async function Footer() {
         </div>
         <p className="leading-relaxed">
           {t(
-            "当サイトは「ヒカマーの十時間_mania」が運営する匿名・無法地帯の本音投票所です。誹謗中傷も辛辣な意見もそのままどうぞ。投稿ログは一切保存していません。任意の開示請求には応じません。"
+            "当サイトは「ヒカマーの十時間_mania」が運営する匿名の本音投票所です。辛辣な意見もそのままどうぞ。投稿ログは保存していません。誹謗中傷・個人情報を含む投稿は通報を受けて削除します。"
           )}
         </p>
         <p className="leading-relaxed text-xs">

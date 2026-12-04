@@ -167,9 +167,15 @@ export function sortRank(rows: RankRow[]): RankRow[] {
   });
 }
 
+/** 同点グループを巻き込んで余分に落とす上限（母数の5%）。
+ * 全員0ptのような巨大な同点で boundary が先頭まで戻り、ほぼ全員が一括脱落するのを防ぐ。
+ * はみ出した同点は翌日以降の判定で落ちる。 */
+const TIE_ROLLBACK_MAX_RATE = 0.05;
+
 /**
  * 降順ソート済みの生存者から下位 rate を落とす。境界に同点が並ぶ場合は
- * その同点グループ全員を生存させる（＝落とす人数が減る）。
+ * 同点グループをまとめて落とす（＝落とす人数が増える）。
+ * ただし巻き戻しは母数の5%まで（2026-12-04 の day2 一括脱落 18,697人の修正）。
  */
 export function cutBoundary(
   sorted: RankRow[],
@@ -181,7 +187,8 @@ export function cutBoundary(
   if (cut < 1) cut = 1;
   if (cut > n - 1) cut = n - 1;
   let boundary = n - cut;
-  while (boundary > 1 && sameRankKey(sorted[boundary - 1], sorted[boundary])) boundary--;
+  const minBoundary = Math.max(1, boundary - Math.floor(n * TIE_ROLLBACK_MAX_RATE));
+  while (boundary > minBoundary && sameRankKey(sorted[boundary - 1], sorted[boundary])) boundary--;
   if (boundary < 1) boundary = 1;
   return { boundary, eliminate: n - boundary, cutline: sorted[boundary - 1]?.cum ?? null };
 }

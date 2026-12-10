@@ -35,7 +35,7 @@ const SCORE_SUB = `(
             AND NOT c2.is_hidden
             AND btrim(c2.content) = btrim(c.content)
         ) < 10
-      ORDER BY person_id, cookie_id, created_at
+      ORDER BY person_id, cookie_id, created_at DESC
     ) cq
     UNION ALL
     SELECT person_id, CASE WHEN (fun + accuracy + influence + knowledge + humanity + charisma + favor + reply) >= 20 THEN 1.5 ELSE -1.0 END, 'eval'

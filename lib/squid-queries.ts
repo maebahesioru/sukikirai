@@ -73,7 +73,7 @@ WITH v AS (
     FROM comments c
     WHERE c.created_at >= $1::timestamptz AND c.created_at < $2::timestamptz
       AND NOT c.is_hidden AND char_length(btrim(c.content)) > 4
-    ORDER BY c.person_id, c.cookie_id, c.created_at ASC
+    ORDER BY c.person_id, c.cookie_id, c.created_at DESC
   ) q
   WHERE (SELECT count(*) FROM comments c2
          WHERE c2.person_id = q.person_id

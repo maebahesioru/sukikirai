@@ -382,6 +382,7 @@ export async function insertVote(
        AND NOT EXISTS (
          SELECT 1 FROM votes WHERE person_id = $1 AND cookie_id = $3 AND created_at >= $4
        )
+       AND (SELECT COUNT(*) FROM votes WHERE cookie_id = $3 AND created_at >= $4) < 100
      RETURNING id`,
     [personId, voteType, cookieId, day]
   );
@@ -539,6 +540,7 @@ export async function insertEvaluation(
     `INSERT INTO evaluations (person_id, cookie_id, fun, accuracy, influence, knowledge, humanity, charisma, favor, reply)
      SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10
      WHERE EXISTS (SELECT 1 FROM people WHERE id = $1 AND NOT is_hidden)
+       AND (SELECT COUNT(*) FROM evaluations WHERE cookie_id = $2 AND day = (now() AT TIME ZONE 'Asia/Tokyo')::date) < 30
      ON CONFLICT (person_id, cookie_id, day) DO NOTHING
      RETURNING id`,
     [personId, cookieId, ...cols]
@@ -604,12 +606,20 @@ export async function getComments(
   }
 
   const ids = mains.map((m) => m.id);
-  let replies: CommentRow[] = [];
+  let replies: (CommentRow & { root_id: string })[] = [];
   if (ids.length > 0) {
-    replies = await sql<CommentRow>(
-      `SELECT ${COMMENT_COLS}
-       FROM comments c ${REACTION_JOIN}
-       WHERE c.parent_comment_id = ANY($1::uuid[]) AND NOT c.is_hidden
+    replies = await sql<CommentRow & { root_id: string }>(
+      `WITH RECURSIVE thread AS (
+         SELECT c.id, c.id AS root_id, 0 AS depth FROM comments c WHERE c.id = ANY($1::uuid[])
+         UNION ALL
+         SELECT child.id, t.root_id, t.depth + 1 FROM comments child
+           JOIN thread t ON child.parent_comment_id = t.id
+           WHERE NOT child.is_hidden AND t.depth < 20
+       )
+       SELECT ${COMMENT_COLS}, t.root_id AS root_id
+       FROM thread t
+       JOIN comments c ON c.id = t.id ${REACTION_JOIN}
+       WHERE t.id <> t.root_id
        ORDER BY c.created_at ASC`,
       [ids]
     );
@@ -617,9 +627,10 @@ export async function getComments(
 
   const byParent = new Map<string, CommentRow[]>();
   for (const rep of replies) {
-    const pid = rep.parent_comment_id as string;
+    const pid = rep.root_id;
     const arr = byParent.get(pid) ?? [];
     const { cookie_id, ...rest } = rep;
+    delete (rest as { root_id?: string }).root_id;
     arr.push({ ...rest, anon_id: anonId(cookie_id ?? null, rep.id) });
     byParent.set(pid, arr);
   }
@@ -1066,6 +1077,27 @@ export async function addPersonFromX(
   const fxLookup = await fetchFxUserDetailed(handle);
   if ("error" in fxLookup) {
     if (fxLookup.error === "suspended") {
+      // 凍結中アカウントの仮登録（2026-12-10）: ハンドルだけの最小行を作る。凍結解除後の通常登録で追従・上書きされる
+      const slug =
+        handle.toLowerCase().replace(/_/g, "-").replace(/[^a-z0-9-]/g, "") || "x-user-" + Date.now();
+      const provisional = await withTx(async (c) => {
+        let pid = slug;
+        for (let i = 2; i < 60; i++) {
+          const dup = await c.query("SELECT 1 FROM people WHERE id = $1", [pid]);
+          if (dup.rowCount === 0) break;
+          pid = slug + "-" + i;
+        }
+        const r = await c.query<Person>(
+          "INSERT INTO people (id, handle, name, description, tags, category, x_status, x_checked_at, source) VALUES ($1, $2, $3, '', ARRAY['X'], $4, 'suspended', now(), 'user') ON CONFLICT (id) DO NOTHING RETURNING *",
+          [pid, handle, handle, DEFAULT_CATEGORY]
+        );
+        if (r.rowCount === 0) {
+          const ex = await c.query<Person>("SELECT * FROM people WHERE lower(handle) = lower($1) LIMIT 1", [handle]);
+          return ex.rows[0];
+        }
+        return r.rows[0];
+      });
+      if (provisional) return { person: provisional, created: true };
       return {
         error: "このアカウントはX側で凍結されています（凍結が解除されると追加できます）",
         status: 404,

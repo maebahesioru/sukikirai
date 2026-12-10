@@ -100,6 +100,16 @@ export default function TermsContent() {
           )}
         </p>
       </section>
+
+      <section>
+        <h4 className="font-bold mb-1">{t("第9条（特定商取引法に基づく表記）")}</h4>
+        <ul className="list-disc pl-5 space-y-1">
+          <li>{t("運営者: ヒカマーの十時間_mania（X: @maebahesioru2）")}</li>
+          <li>{t("お問い合わせ: 管理スレッドへお願いします")}</li>
+          <li>{t("対価: 当サイトの利用は無料です（有料の販売・課金はありません）")}</li>
+          <li>{t("ドメインの登録情報は WHOIS で公開される範囲で開示されます")}</li>
+        </ul>
+      </section>
     </div>
   );
 }

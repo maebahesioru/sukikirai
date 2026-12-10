@@ -90,13 +90,29 @@ export const TAG_RULES: TagRule[] = [
   { tag: "配信者", keywords: ["配信", "実況", "生放送"] },
   { tag: "技術系ヒカマー", hikamerOnly: true, keywords: ["プログラミ", "プログラマ", "エンジニア", "情報系", "電子工作", "ガジェット", "python", "javascript", "typescript", "rust", "unity", "blender", "3dcg", "セキュリティ"] },
   { tag: "数学", keywords: ["数学"] },
-  { tag: "右翼", keywords: ["右翼", "保守", "愛国"] },
-  { tag: "左翼", keywords: ["左翼", "リベラル", "サヨク"] },
+  { tag: "右翼", keywords: ["右翼", "保守", "愛国者", "愛国心"] },
+  { tag: "左翼", keywords: ["左翼", "リベラル", "左派"] },
   { tag: "反ネトウヨ", keywords: ["反ネトウヨ", "ネトウヨ嫌い"] },
   { tag: "いいね職人", keywords: ["いいねの数", "いいね数"] },
   { tag: "タグ荒らし", keywords: ["タグ荒らし"] },
   { tag: "おぜう派", keywords: ["おぜう"] },
 ];
+
+
+
+/** 否定・嫌悪の文脈ではキーワードとして数えない（#218是正 2026-12-10） */
+function keywordHit(text: string, kw: string): boolean {
+  let i = text.indexOf(kw);
+  while (i >= 0) {
+    const before = text.slice(Math.max(0, i - 4), i);
+    const after = text.slice(i + kw.length, i + kw.length + 10);
+    const negBefore = /(?:反|非|嫌い)$/.test(before);
+    const negAfter = /^(?:は|が|も|を|じゃ|では)?(?:近づく|近づいて|許さない|許せない|嫌い|ではない|じゃない|ではありません|でない|を貶める|を批判)/.test(after);
+    if (!negBefore && !negAfter) return true;
+    i = text.indexOf(kw, i + kw.length);
+  }
+  return false;
+}
 
 /** ルールベースでタグを決める（順序: 反ヒカマー → 成人/ヒカマー → 専門タグ・最大3個） */
 export function classifyByRules(name: string, bio: string): string[] {
@@ -117,7 +133,7 @@ export function classifyByRules(name: string, bio: string): string[] {
     if (tags.includes(rule.tag)) continue;
     if (rule.hikamerOnly && !isHikamer) continue;
     if (rule.unless?.some((u) => text.includes(u))) continue;
-    if (rule.keywords.some((k) => text.includes(k))) {
+    if (rule.keywords.some((k) => keywordHit(text, k))) {
       tags.push(rule.tag);
     }
   }
